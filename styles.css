@@ -503,6 +503,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -548,10 +549,19 @@ body {
 
 .col-imei {
   width: 195px;
+  min-width: 185px;
+}
+
+.col-imei .cell-input {
+  min-width: 165px;
 }
 
 .col-product {
-  min-width: 240px;
+  min-width: 250px;
+}
+
+.col-product .cell-input {
+  min-width: 225px;
 }
 
 .col-status {
