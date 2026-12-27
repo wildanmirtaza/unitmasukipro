@@ -173,15 +173,19 @@ export async function preprocessImage(file, options = { enabled: true }) {
 }
 
 /**
- * Membuat canvas potongan (crop) khusus untuk membaca ulang satu token IMEI
- * dengan perbesaran ekstra dan margin putih agar LSTM Tesseract lebih akurat.
+ * Membuat beberapa variasi canvas potongan (crop) khusus untuk membaca ulang satu token IMEI
+ * yang gagal validasi:
+ * 1. Binarisasi tegas (menghilangkan halo anti-aliasing di sekitar angka 5 agar tidak terbaca 56/65).
+ * 2. Crop langsung dari gambar asli (skala 2.5x tanpa contrast stretching).
+ * 3. Crop dari sourceCanvas tanpa perbesaran ekstra (1x) dengan margin putih.
  *
+ * @param {HTMLImageElement|null} originalImg
  * @param {HTMLCanvasElement} sourceCanvas
  * @param {{ x0: number, y0: number, x1: number, y1: number }} bbox
- * @returns {HTMLCanvasElement|null}
+ * @returns {HTMLCanvasElement[]}
  */
-export function createDigitCropCanvas(sourceCanvas, bbox) {
-  if (!sourceCanvas || !bbox) return null;
+export function createDigitCropVariants(originalImg, sourceCanvas, bbox) {
+  if (!sourceCanvas || !bbox) return [];
 
   const padX = 14;
   const padY = 10;
@@ -192,22 +196,81 @@ export function createDigitCropCanvas(sourceCanvas, bbox) {
   const sw = ex - sx;
   const sh = ey - sy;
 
-  if (sw <= 0 || sh <= 0) return null;
+  if (sw <= 0 || sh <= 0) return [];
 
-  const upscale = 2;
+  const variants = [];
   const margin = 24;
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = sw * upscale + margin * 2;
-  outCanvas.height = sh * upscale + margin * 2;
 
-  const ctx = outCanvas.getContext('2d');
-  if (!ctx) return null;
+  // Variasi 1: Binarisasi tegas pada sourceCanvas (2x)
+  const binCanvas = document.createElement('canvas');
+  binCanvas.width = sw * 2 + margin * 2;
+  binCanvas.height = sh * 2 + margin * 2;
+  const binCtx = binCanvas.getContext('2d', { willReadFrequently: true });
+  if (binCtx) {
+    binCtx.fillStyle = '#ffffff';
+    binCtx.fillRect(0, 0, binCanvas.width, binCanvas.height);
+    binCtx.imageSmoothingEnabled = true;
+    binCtx.imageSmoothingQuality = 'high';
+    binCtx.drawImage(sourceCanvas, sx, sy, sw, sh, margin, margin, sw * 2, sh * 2);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(sourceCanvas, sx, sy, sw, sh, margin, margin, sw * upscale, sh * upscale);
+    const imgData = binCtx.getImageData(0, 0, binCanvas.width, binCanvas.height);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = d[i] < 165 ? 0 : 255;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    binCtx.putImageData(imgData, 0, 0);
+    variants.push(binCanvas);
+  }
 
-  return outCanvas;
+  // Variasi 2: Crop langsung dari gambar asli (skala 2.5x tanpa contrast stretching)
+  if (originalImg && originalImg.naturalWidth > 0) {
+    const ratioX = originalImg.naturalWidth / sourceCanvas.width;
+    const ratioY = originalImg.naturalHeight / sourceCanvas.height;
+    const osx = sx * ratioX;
+    const osy = sy * ratioY;
+    const osw = sw * ratioX;
+    const osh = sh * ratioY;
+
+    const origCanvas = document.createElement('canvas');
+    const targetScale = 2.5;
+    origCanvas.width = Math.round(osw * targetScale) + margin * 2;
+    origCanvas.height = Math.round(osh * targetScale) + margin * 2;
+    const origCtx = origCanvas.getContext('2d');
+    if (origCtx) {
+      origCtx.fillStyle = '#ffffff';
+      origCtx.fillRect(0, 0, origCanvas.width, origCanvas.height);
+      origCtx.imageSmoothingEnabled = true;
+      origCtx.imageSmoothingQuality = 'high';
+      origCtx.drawImage(
+        originalImg,
+        osx,
+        osy,
+        osw,
+        osh,
+        margin,
+        margin,
+        Math.round(osw * targetScale),
+        Math.round(osh * targetScale)
+      );
+      variants.push(origCanvas);
+    }
+  }
+
+  // Variasi 3: Crop 1x dari sourceCanvas dengan margin putih
+  const plainCanvas = document.createElement('canvas');
+  plainCanvas.width = sw + margin * 2;
+  plainCanvas.height = sh + margin * 2;
+  const plainCtx = plainCanvas.getContext('2d');
+  if (plainCtx) {
+    plainCtx.fillStyle = '#ffffff';
+    plainCtx.fillRect(0, 0, plainCanvas.width, plainCanvas.height);
+    plainCtx.drawImage(sourceCanvas, sx, sy, sw, sh, margin, margin, sw, sh);
+    variants.push(plainCanvas);
+  }
+
+  return variants;
 }

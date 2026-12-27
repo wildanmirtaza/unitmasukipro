@@ -2,7 +2,7 @@
  * Main Application Controller — Unit Masuk iPro
  */
 
-import { validateImageFile, preprocessImage } from './imagePreprocessor.js';
+import { validateImageFile, preprocessImage, loadImageFromFile } from './imagePreprocessor.js';
 import { runOCR, refineImeiCrops } from './ocrEngine.js';
 import { extractUnitsFromText } from './imeiExtractor.js';
 import { validateUnits, isValidLuhn } from './validator.js';
@@ -164,9 +164,22 @@ async function handleStartExtraction() {
       .map((u) => u.imei);
 
     if (invalidTokens.length > 0 && words.length > 0) {
-      const refinedMap = await refineImeiCrops(canvas, words, invalidTokens, ({ status, progress }) => {
-        ui.updateProgress(status, progress);
-      });
+      let originalImg = null;
+      try {
+        originalImg = await loadImageFromFile(state.file);
+      } catch {
+        originalImg = null;
+      }
+
+      const refinedMap = await refineImeiCrops(
+        originalImg,
+        canvas,
+        words,
+        invalidTokens,
+        ({ status, progress }) => {
+          ui.updateProgress(status, progress);
+        }
+      );
 
       for (const unit of units) {
         if (!isValidLuhn(unit.imei) && refinedMap.has(unit.imei)) {

@@ -1,4 +1,5 @@
-import { createDigitCropCanvas } from './imagePreprocessor.js';
+import { createDigitCropVariants } from './imagePreprocessor.js';
+import { isValidLuhn } from './validator.js';
 
 /**
  * OCR Engine Module
@@ -101,16 +102,18 @@ export async function runOCR(imageSource, onProgress) {
 }
 
 /**
- * Membaca ulang potongan gambar IMEI yang gagal validasi dengan mode baris tunggal
- * khusus angka (whitelist 0-9) agar tidak salah membaca digit seperti 35 -> 365.
+ * Membaca ulang potongan gambar IMEI yang gagal validasi menggunakan beberapa variasi
+ * crop (binarisasi, gambar asli, 1x) dalam mode baris tunggal khusus angka (0-9).
+ * Berhenti segera jika ditemukan hasil 15 digit yang lolos checksum Luhn.
  *
+ * @param {HTMLImageElement|null} originalImg
  * @param {HTMLCanvasElement} sourceCanvas
  * @param {Array<{ text: string, bbox: { x0: number, y0: number, x1: number, y1: number } }>} words
  * @param {string[]} targetTokens
  * @param {(info: { status: string, progress: number }) => void} [onProgress]
  * @returns {Promise<Map<string, string>>}
  */
-export async function refineImeiCrops(sourceCanvas, words, targetTokens, onProgress) {
+export async function refineImeiCrops(originalImg, sourceCanvas, words, targetTokens, onProgress) {
   const refinedMap = new Map();
   if (!sourceCanvas || !Array.isArray(words) || !Array.isArray(targetTokens) || targetTokens.length === 0) {
     return refinedMap;
@@ -148,13 +151,24 @@ export async function refineImeiCrops(sourceCanvas, words, targetTokens, onProgr
       if (wordIdx === -1) continue;
       usedWordIndices.add(wordIdx);
 
-      const cropCanvas = createDigitCropCanvas(sourceCanvas, words[wordIdx].bbox);
-      if (!cropCanvas) continue;
+      const variants = createDigitCropVariants(originalImg, sourceCanvas, words[wordIdx].bbox);
+      let fallback15 = '';
 
-      const res = await worker.recognize(cropCanvas);
-      const digits = String(res?.data?.text || '').replace(/\D/g, '');
-      if (digits.length >= 12) {
-        refinedMap.set(token, digits);
+      for (const cropCanvas of variants) {
+        const res = await worker.recognize(cropCanvas);
+        const digits = String(res?.data?.text || '').replace(/\D/g, '');
+        if (isValidLuhn(digits)) {
+          refinedMap.set(token, digits);
+          fallback15 = '';
+          break;
+        }
+        if (!fallback15 && digits.length === 15) {
+          fallback15 = digits;
+        }
+      }
+
+      if (!refinedMap.has(token) && fallback15) {
+        refinedMap.set(token, fallback15);
       }
     }
 
