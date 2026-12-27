@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unit Masuk iPro — Sistem Pendataan Unit Masuk</title>
+  <meta name="description" content="Unit Masuk iPro — Sistem Pendataan Unit Masuk berbasis OCR untuk memproses nota pembelian iPhone bekas." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Tesseract.js v5 via CDN (browser-side OCR, no data sent externally) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="logo-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+            <line x1="10" y1="5" x2="14" y2="5"></line>
+            <path d="M9 12h6M9 15h4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="app-title">Unit Masuk iPro</h1>
+          <p class="app-subtitle">Sistem Pendataan Unit Masuk <span class="dot-sep">·</span> <span class="tagline">Simplify Your Inventory Process</span></p>
+        </div>
+      </div>
+      <div class="header-badge" title="Pemrosesan 100% lokal di browser">
+        <span class="status-dot"></span>
+        <span>Browser OCR</span>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- SECTION A — UPLOAD NOTA -->
+      <section class="panel" id="section-upload" aria-labelledby="heading-upload">
+        <div class="panel-header">
+          <div>
+            <span class="section-label">SECTION A</span>
+            <h2 class="panel-title" id="heading-upload">Upload Nota</h2>
+          </div>
+          <span class="format-hint">JPG, JPEG, PNG, WEBP</span>
+        </div>
+
+        <div class="upload-area" id="drop-zone" tabindex="0" role="button" aria-label="Unggah atau seret foto nota ke sini">
+          <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden />
+          <div class="upload-placeholder" id="upload-placeholder">
+            <div class="upload-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <p class="upload-title">Seret dan lepas foto nota di sini</p>
+            <p class="upload-desc">atau pilih file gambar dari perangkat Anda</p>
+            <button type="button" class="btn btn-secondary" id="btn-upload">Pilih Gambar Nota</button>
+          </div>
+
+          <div class="preview-container hidden" id="preview-container">
+            <div class="preview-image-wrap">
+              <img id="image-preview" alt="Preview foto nota pembelian" />
+            </div>
+            <div class="preview-meta">
+              <div class="file-info">
+                <span class="file-name" id="file-name">nota.jpg</span>
+                <span class="file-size" id="file-size">0 KB</span>
+              </div>
+              <div class="preview-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-replace">Ganti Gambar</button>
+                <button type="button" class="btn btn-ghost-danger btn-sm" id="btn-remove">Hapus</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="extract-bar">
+          <label class="checkbox-inline" title="Tingkatkan kontras & ketajaman gambar sebelum OCR">
+            <input type="checkbox" id="chk-preprocess" checked />
+            <span>Optimasi gambar otomatis (Preprocessing)</span>
+          </label>
+          <button type="button" class="btn btn-primary" id="btn-extract" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 7 4 4 20 4 20 7"></polyline>
+              <line x1="9" y1="20" x2="15" y2="20"></line>
+              <line x1="12" y1="4" x2="12" y2="20"></line>
+            </svg>
+            <span>Mulai Ekstraksi</span>
+          </button>
+        </div>
+
+        <div class="progress-wrap hidden" id="ocr-progress-wrap" role="status" aria-live="polite">
+          <div class="progress-header">
+            <span id="ocr-status-text">Menyiapkan mesin OCR...</span>
+            <span id="ocr-progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="ocr-progress-bar"></div>
+          </div>
+        </div>
+
+        <div class="alert alert-error hidden" id="error-banner" role="alert"></div>
+      </section>
+
+      <!-- SECTION B — HASIL EKSTRAKSI -->
+      <section class="panel" id="section-results" aria-labelledby="heading-results">
+        <div class="panel-header">
+          <div>
+            <span class="section-label">SECTION B</span>
+            <h2 class="panel-title" id="heading-results">Hasil Ekstraksi</h2>
+          </div>
+          <div class="header-controls">
+            <label class="wifi-toggle" for="chk-wifi-only">
+              <input type="checkbox" id="chk-wifi-only" />
+              <span>Tambahkan WIFI ONLY</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric-item">
+            <span class="metric-label">Total IMEI</span>
+            <span class="metric-value" id="stat-total-imei">0</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">Total IMEI Valid</span>
+            <span class="metric-value metric-valid" id="stat-valid-imei">0</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">Total Jenis Produk</span>
+            <span class="metric-value" id="stat-total-products">0</span>
+          </div>
+        </div>
+
+        <div class="alert alert-warning hidden" id="warning-banner" role="status"></div>
+
+        <div class="table-toolbar">
+          <span class="table-hint">Klik sel IMEI atau Nama Produk untuk mengedit hasil OCR secara langsung.</span>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-toggle-raw">Lihat Teks OCR</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-row">+ Tambah Baris</button>
+          </div>
+        </div>
+
+        <div class="raw-ocr-drawer hidden" id="raw-ocr-drawer">
+          <div class="raw-ocr-header">
+            <span>Teks Mentah Hasil OCR (Referensi Koreksi)</span>
+          </div>
+          <pre id="raw-ocr-text"></pre>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="results-table">
+            <thead>
+              <tr>
+                <th class="col-no">No</th>
+                <th class="col-imei">IMEI</th>
+                <th class="col-product">Nama Produk</th>
+                <th class="col-status">Status Validasi</th>
+                <th class="col-action" aria-label="Aksi"></th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody">
+              <tr class="empty-row">
+                <td colspan="5">Belum ada data. Unggah foto nota dan klik <strong>Mulai Ekstraksi</strong>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION C — OUTPUT -->
+      <section class="panel" id="section-output" aria-labelledby="heading-output">
+        <div class="panel-header">
+          <div>
+            <span class="section-label">SECTION C</span>
+            <h2 class="panel-title" id="heading-output">Output Siap Salin</h2>
+          </div>
+          <div class="output-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-download" disabled>Download TXT</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-copy" disabled>Copy All</button>
+          </div>
+        </div>
+
+        <textarea
+          id="output-textarea"
+          class="output-textarea"
+          rows="10"
+          readonly
+          placeholder="Format output:&#10;358823090976252 IPHONE XR 64GB BLUE SECOND"
+          aria-label="Output hasil ekstraksi siap salin"
+        ></textarea>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>Unit Masuk iPro</span>
+      <span>·</span>
+      <span>Semua pemrosesan gambar &amp; OCR berjalan lokal di browser Anda.</span>
+    </footer>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
